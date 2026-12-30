@@ -1,6 +1,7 @@
 import random
 from collections import defaultdict
-import os # Import for file operations
+import os
+import argparse
 
 
 # CONFIGURATION
@@ -155,8 +156,8 @@ def selection(pop):
 
 def crossover(p1, p2):
     cut = random.randint(1, len(p1) - 1)
-    # Ensure genes from p2 are deep copied to avoid mutation side effects
-    return p1[:cut] + [dict(g) for g in p2[cut:]]
+    # Mutation updates the child's time and room. Keep both parents intact.
+    return [dict(g) for g in p1[:cut] + p2[cut:]]
 
 def mutate(chrom):
     if random.random() < MUTATION_RATE:
@@ -196,8 +197,9 @@ def genetic_algorithm(classes):
          
 
 
-    print(f"Algorithm finished after {GENERATIONS} generations. Best Fitness: {fitness(population[0])}")
-    return population[0]
+    best = max(population, key=fitness)
+    print(f'Best score after {GENERATIONS} generations: {fitness(best)}')
+    return best
 
 
 # DISPLAY (NEW HTML FORMAT)
@@ -205,6 +207,9 @@ def genetic_algorithm(classes):
 
 def display_timetable_html(timetable, filename=OUTPUT_FILENAME):
     """Generates an HTML file displaying the timetable."""
+    score = fitness(timetable)
+    if score < 10000:
+        raise ValueError(f'Unresolved timetable constraints (score {score}/10000). No file written.')
     data = defaultdict(lambda: defaultdict(dict))
     for g in timetable:
         data[g['section']][g['day']][g['slot']] = g
@@ -282,16 +287,25 @@ def display_timetable_html(timetable, filename=OUTPUT_FILENAME):
     #  Write to File 
     html_content += "\n</body>\n</html>"
     
-    with open(filename, 'w') as f:
+    with open(filename, 'w', encoding='utf-8') as f:
         f.write(html_content)
         
     print(f"\nTimetable successfully saved to: {os.path.abspath(filename)}")
     print("Open this file in your web browser to view the schedule.")
 
 
-students = generate_students()
-classes = generate_classes(students)
+def main():
+    parser = argparse.ArgumentParser(description="Schedule classes and export a feasible timetable.")
+    parser.add_argument("--seed", type=int, help="Make the example repeatable")
+    parser.add_argument("--output", default=OUTPUT_FILENAME, help="Destination HTML file")
+    args = parser.parse_args()
+    random.seed(args.seed)
+    best = genetic_algorithm(generate_classes(generate_students()))
+    try:
+        display_timetable_html(best, args.output)
+    except ValueError as error:
+        parser.exit(1, f"{error} Try a different seed.\n")
 
-best = genetic_algorithm(classes)
 
-display_timetable_html(best)
+if __name__ == "__main__":
+    main()
